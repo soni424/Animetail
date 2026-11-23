@@ -26,6 +26,7 @@ import mihon.domain.extension.model.ExtensionStore.Companion.ANIMETAIL_SIGNATURE
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
+import java.io.IOException
 
 /**
  * Class that handles the loading of the extensions installed in the system.
@@ -91,14 +92,14 @@ internal object AnimeExtensionLoader {
             getPrivateExtensionDir(context),
             "${extension.packageName}.$PRIMARY_PRIVATE_EXTENSION_EXT",
         )
+        val staged = File(target.parentFile, "${target.name}.part")
         try {
-            target.delete()
-            legacyTarget.delete()
-            file.copyAndSetReadOnlyTo(target, overwrite = true)
-        } catch (e: Exception) {
-            target.delete()
-            throw e
+            file.copyAndSetReadOnlyTo(staged, overwrite = true)
+            if (!staged.renameTo(target)) throw IOException("Unable to replace ${target.name}")
+        } finally {
+            staged.delete()
         }
+        legacyTarget.delete()
         if (currentExtension != null) {
             AnimeExtensionInstallReceiver.notifyReplaced(context, extension.packageName)
         } else {
@@ -408,6 +409,11 @@ internal object AnimeExtensionLoader {
                 ?: versionName.substringBeforeLast('.').toDoubleOrNull()
                 ?: versionName.substringBefore('.').toDoubleOrNull()
             )
+        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
+            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning not allowed" }
+            return notLoaded(AnimeExtension.NotLoaded.Reason.Filtered, libVersion)
+        }
+
         if (libVersion == null || libVersion !in SUPPORTED_LIB_VERSIONS) {
             logcat(LogPriority.WARN) {
                 "Lib version is $libVersion, while only version(s) " +
@@ -426,11 +432,6 @@ internal object AnimeExtensionLoader {
                 libVersion,
                 signatures.last(),
             )
-        }
-
-        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
-            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning not allowed" }
-            return notLoaded(AnimeExtension.NotLoaded.Reason.Filtered, libVersion)
         }
 
         val isTorrent = metaData.getInt(METADATA_TORRENT) == 1 || metaData.getInt(METADATA_TORRENT_ALT) == 1

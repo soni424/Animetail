@@ -30,6 +30,7 @@ import mihon.domain.extension.model.ExtensionStore.Companion.KEIYOUSHI_SIGNATURE
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
+import java.io.IOException
 
 /**
  * Class that handles the loading of the extensions. Supports two kinds of extensions:
@@ -95,12 +96,12 @@ internal object MangaExtensionLoader {
             getPrivateExtensionDir(context),
             "${extension.packageName}.$PRIVATE_EXTENSION_EXTENSION",
         )
+        val staged = File(target.parentFile, "${target.name}.part")
         try {
-            target.delete()
-            file.copyAndSetReadOnlyTo(target, overwrite = true)
-        } catch (e: Exception) {
-            target.delete()
-            throw e
+            file.copyAndSetReadOnlyTo(staged, overwrite = true)
+            if (!staged.renameTo(target)) throw IOException("Unable to replace ${target.name}")
+        } finally {
+            staged.delete()
         }
         if (currentExtension != null) {
             MangaExtensionInstallReceiver.notifyReplaced(context, extension.packageName)
@@ -393,6 +394,11 @@ internal object MangaExtensionLoader {
             ?.toString()
             ?.toDouble()
             ?: versionName.substringBeforeLast('.').toDoubleOrNull()
+        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
+            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning not allowed" }
+            return notLoaded(MangaExtension.NotLoaded.Reason.Filtered, libVersion)
+        }
+
         if (libVersion == null || libVersion !in SUPPORTED_LIB_VERSIONS) {
             logcat(LogPriority.WARN) {
                 "Lib version is $libVersion, while only version(s) " +
@@ -411,11 +417,6 @@ internal object MangaExtensionLoader {
                 libVersion,
                 signatures.last(),
             )
-        }
-
-        if (applyContentWarningsToInstalled && contentWarning !in enabledContentWarnings) {
-            logcat(LogPriority.WARN) { "Extension $pkgName with $contentWarning not allowed" }
-            return notLoaded(MangaExtension.NotLoaded.Reason.Filtered, libVersion)
         }
 
         // Everything above is cheap to check again, everything below isn't. Nothing about this apk
