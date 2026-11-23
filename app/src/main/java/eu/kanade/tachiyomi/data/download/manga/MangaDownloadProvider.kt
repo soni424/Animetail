@@ -52,9 +52,12 @@ class MangaDownloadProvider(
      */
     internal fun getMangaDir(mangaTitle: String, source: MangaSource): UniFile {
         try {
-            return downloadsDir!!
-                .createDirectory(getSourceDirName(source))!!
-                .createDirectory(getMangaDirName(mangaTitle))!!
+            // Overlapping chapter downloads race the exists-then-create check; SAF then makes "Title (1)".
+            return synchronized(MangaDownloadProvider::class) {
+                downloadsDir!!
+                    .createDirectory(getSourceDirName(source))!!
+                    .createDirectory(getMangaDirName(mangaTitle))!!
+            }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Invalid download directory" }
             throw Exception(

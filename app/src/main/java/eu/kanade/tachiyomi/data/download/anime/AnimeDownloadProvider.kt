@@ -51,9 +51,12 @@ class AnimeDownloadProvider(
      */
     internal fun getAnimeDir(animeTitle: String, source: AnimeSource): UniFile {
         try {
-            return downloadsDir!!
-                .createDirectory(getSourceDirName(source))!!
-                .createDirectory(getAnimeDirName(animeTitle))!!
+            // Overlapping episode downloads race the exists-then-create check; SAF then makes "Title (1)".
+            return synchronized(AnimeDownloadProvider::class) {
+                downloadsDir!!
+                    .createDirectory(getSourceDirName(source))!!
+                    .createDirectory(getAnimeDirName(animeTitle))!!
+            }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Invalid download directory" }
             throw Exception(
