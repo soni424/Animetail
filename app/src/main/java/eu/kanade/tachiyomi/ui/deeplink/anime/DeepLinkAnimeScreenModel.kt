@@ -80,7 +80,7 @@ class DeepLinkAnimeScreenModel(
                         ?.apply { url = path }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
+                } catch (e: Throwable) { // extensions are external code; some throw LinkageErrors
                     null
                 }
                 details?.let { getAnimeFromSAnime(it, source.id) }

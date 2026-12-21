@@ -99,7 +99,7 @@ class DeepLinkMangaViewModel(
                         ?.apply { url = path }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
+                } catch (e: Throwable) { // extensions are external code; some throw LinkageErrors
                     null
                 }
                 details?.let { getMangaFromSManga(it, source.id) }

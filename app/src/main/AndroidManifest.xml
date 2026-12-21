@@ -169,6 +169,22 @@
                 android:resource="@xml/searchable" />
         </activity>
 
+        <!-- Lists Animetail in link pickers (e.g. URLCheck) for any site; the host check happens in the app. -->
+        <activity
+            android:name=".ui.deeplink.DeepLinkUrlActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ui.deeplink.manga.DeepLinkMangaActivity"
             android:exported="true"
