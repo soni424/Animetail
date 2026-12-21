@@ -7,8 +7,12 @@ import eu.kanade.domain.entries.anime.model.toDomainAnime
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.online.ResolvableAnimeSource
 import eu.kanade.tachiyomi.animesource.online.UriType
+import eu.kanade.tachiyomi.ui.deeplink.isSameSite
+import eu.kanade.tachiyomi.ui.deeplink.parseLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import mihon.domain.source.interactor.UpdateAnimeFromRemote
 import tachiyomi.core.common.util.lang.launchIO
@@ -36,8 +40,10 @@ class DeepLinkAnimeScreenModel(
                 .filterIsInstance<ResolvableAnimeSource>()
                 .firstOrNull { it.getUriType(query) != UriType.Unknown }
 
-            val anime = source?.getAnime(query)?.let {
-                getAnimeFromSAnime(it, source.id)
+            val anime = if (source != null) {
+                source.getAnime(query)?.let { getAnimeFromSAnime(it, source.id) }
+            } else {
+                guessAnimeFromLink(query)
             }
 
             val episode = if (source?.getUriType(query) == UriType.Episode && anime != null) {
@@ -58,6 +64,27 @@ class DeepLinkAnimeScreenModel(
                 }
             }
         }
+    }
+
+    // shortcut: assumes the extension keys anime by the link's path, as most site-scraping ones do;
+    // extensions keyed by an id fail here and the caller falls back to global search.
+    private suspend fun guessAnimeFromLink(query: String): Anime? {
+        val (host, path) = parseLink(query) ?: return null
+        return sourceManager.getAll()
+            .filterIsInstance<AnimeHttpSource>()
+            .filter { isSameSite(it.baseUrl, host) }
+            .firstNotNullOfOrNull { source ->
+                val details = try {
+                    source.getAnimeDetails(SAnime.create().apply { url = path })
+                        .takeIf { it.title.isNotBlank() }
+                        ?.apply { url = path }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                details?.let { getAnimeFromSAnime(it, source.id) }
+            }
     }
 
     private suspend fun getEpisodeFromSEpisode(sEpisode: SEpisode, anime: Anime, source: AnimeSource): Episode? {

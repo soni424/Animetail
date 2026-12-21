@@ -16,8 +16,12 @@ import eu.kanade.domain.items.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.ResolvableSource
 import eu.kanade.tachiyomi.source.online.UriType
+import eu.kanade.tachiyomi.ui.deeplink.isSameSite
+import eu.kanade.tachiyomi.ui.deeplink.parseLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -55,8 +59,10 @@ class DeepLinkMangaViewModel(
                 .filterIsInstance<ResolvableSource>()
                 .firstOrNull { it.getUriType(query) != UriType.Unknown }
 
-            val manga = source?.getManga(query)?.let {
-                getMangaFromSManga(it, source.id)
+            val manga = if (source != null) {
+                source.getManga(query)?.let { getMangaFromSManga(it, source.id) }
+            } else {
+                guessMangaFromLink(query)
             }
 
             val chapter = if (source?.getUriType(query) == UriType.Chapter && manga != null) {
@@ -77,6 +83,27 @@ class DeepLinkMangaViewModel(
                 }
             }
         }
+    }
+
+    // shortcut: assumes the extension keys manga by the link's path, as most site-scraping ones do;
+    // extensions keyed by an id fail here and the caller falls back to global search.
+    private suspend fun guessMangaFromLink(query: String): Manga? {
+        val (host, path) = parseLink(query) ?: return null
+        return sourceManager.getCatalogueSources()
+            .filterIsInstance<HttpSource>()
+            .filter { isSameSite(it.baseUrl, host) }
+            .firstNotNullOfOrNull { source ->
+                val details = try {
+                    source.getMangaDetails(SManga.create().apply { url = path })
+                        .takeIf { it.title.isNotBlank() }
+                        ?.apply { url = path }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                details?.let { getMangaFromSManga(it, source.id) }
+            }
     }
 
     private suspend fun getChapterFromSChapter(sChapter: SChapter, manga: Manga, source: MangaSource): Chapter? {
