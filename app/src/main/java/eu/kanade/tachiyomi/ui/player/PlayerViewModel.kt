@@ -154,9 +154,11 @@ import java.io.InputStream
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 private const val NETWORK_STREAM_ANIME_ID = Long.MIN_VALUE + 101
 private const val NETWORK_STREAM_EPISODE_ID = Long.MIN_VALUE + 102
+private const val SAVE_PROGRESS_INTERVAL_SECONDS = 5
 
 @AssistedInject
 class PlayerViewModel(
@@ -1834,10 +1836,17 @@ class PlayerViewModel(
 
         val chosenEpisode = currentPlaylist.value.firstOrNull { ep -> ep.id == episodeId } ?: return null
 
+        if (hasUnsavedProgress) {
+            hasUnsavedProgress = false
+            saveCurrentEpisodeWatchingProgress()
+        }
+
         _currentEpisode.update { _ -> chosenEpisode }
         updateEpisode(chosenEpisode)
 
         return withIOContext {
+            // Keeping the previous episode's list would play it as this episode if loading fails
+            currentHosterList = emptyList()
             try {
                 val currentEpisode =
                     currentEpisode.value
@@ -1861,6 +1870,11 @@ class PlayerViewModel(
         }
     }
 
+    private var completedEpisodeId: Long? = null
+    private var downloadedAheadEpisodeId: Long? = null
+    private var lastSavedSecond = 0
+    private var hasUnsavedProgress = false
+
     /**
      * Called every time a second is reached in the player. Used to mark the flag of episode being
      * seen, update tracking services, enqueue downloaded episode deletion and download next episode.
@@ -1881,17 +1895,28 @@ class PlayerViewModel(
 
         val progress = playerPreferences.progressPreference().get()
         val shouldTrack = !incognitoMode || hasTrackers
-        if (seconds >= totalSeconds * progress && shouldTrack) {
+        val isCompleted = seconds >= totalSeconds * progress && shouldTrack
+        val justCompleted = isCompleted && completedEpisodeId != currentEp.id
+        if (justCompleted) {
+            completedEpisodeId = currentEp.id
+            if (!isNetworkStreamSession) currentEp.seen = true
             viewModelScope.launchNonCancellable {
                 updateEpisodeProgressOnComplete(currentEp)
             }
         }
 
-        saveWatchingProgress(currentEp)
+        // Every write makes the library, updates and history screens query again. Pausing or leaving saves too.
+        if (justCompleted || abs(position - lastSavedSecond) >= SAVE_PROGRESS_INTERVAL_SECONDS) {
+            lastSavedSecond = position
+            hasUnsavedProgress = false
+            saveWatchingProgress(currentEp)
 
-        val inDownloadRange = seconds.toDouble() / totalSeconds > 0.35
-        if (inDownloadRange) {
-            downloadNextEpisodes()
+            val inDownloadRange = seconds.toDouble() / totalSeconds > 0.35
+            if (inDownloadRange) {
+                downloadNextEpisodes()
+            }
+        } else {
+            hasUnsavedProgress = true
         }
     }
 
@@ -1927,16 +1952,18 @@ class PlayerViewModel(
         // Only download ahead if current + next episode is already downloaded too to avoid jank
         if (getCurrentEpisodeIndex() == currentPlaylist.value.lastIndex) return
         val currentEpisode = currentEpisode.value ?: return
+        if (downloadedAheadEpisodeId == currentEpisode.id) return
 
         val nextEpisode = currentPlaylist.value[getCurrentEpisodeIndex() + 1]
-        val episodesAreDownloaded =
-            EpisodeLoader.isDownload(currentEpisode.toDomainEpisode()!!, anime) &&
-                EpisodeLoader.isDownload(nextEpisode.toDomainEpisode()!!, anime)
 
         viewModelScope.launchIO {
+            val episodesAreDownloaded =
+                EpisodeLoader.isDownload(currentEpisode.toDomainEpisode()!!, anime) &&
+                    EpisodeLoader.isDownload(nextEpisode.toDomainEpisode()!!, anime)
             if (!episodesAreDownloaded) {
                 return@launchIO
             }
+            downloadedAheadEpisodeId = currentEpisode.id
             val episodesToDownload = getNextEpisodes.await(anime.id, nextEpisode.id!!)
                 .take(downloadAheadAmount)
             downloadManager.downloadEpisodes(anime, episodesToDownload)

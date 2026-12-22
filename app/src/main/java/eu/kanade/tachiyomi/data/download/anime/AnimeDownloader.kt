@@ -160,8 +160,6 @@ class AnimeDownloader(
         } else {
             notifier.onComplete()
         }
-
-        AnimeDownloadJob.stop(context)
     }
 
     /**
@@ -269,29 +267,35 @@ class AnimeDownloader(
      * @param anime the anime of the episodes to download.
      * @param episodes the list of episodes to download.
      * @param autoStart whether to start the downloader after enqueing the episodes.
+     * @return true if the downloader should be started.
      */
-    fun queueEpisodes(
+    suspend fun queueEpisodes(
         anime: Anime,
         episodes: List<Episode>,
         autoStart: Boolean,
         changeDownloader: Boolean = false,
         video: Video? = null,
-    ) {
-        if (episodes.isEmpty()) return
+    ): Boolean {
+        if (episodes.isEmpty()) return false
 
-        val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: return
+        sourceManager.isInitialized.first { it }
+        val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: return false
         val wasEmpty = queueState.value.isEmpty()
 
-        val episodesToQueue = episodes.asSequence()
-            // Filter out those already downloaded.
-            .filter { provider.findEpisodeDir(it.name, it.scanlator, it.url, anime.title, source) == null }
-            // Add episodes to queue from the start.
-            .sortedByDescending { it.sourceOrder }
-            // Filter out those already enqueued.
-            .filter { episode -> queueState.value.none { it.episode.id == episode.id } }
-            // Create a download for each one.
-            .map { AnimeDownload(source, anime, it, changeDownloader, video) }
-            .toList()
+        val episodesToQueue = withIOContext {
+            val downloadedEpisodeIds = provider.findDownloadedEpisodeIds(episodes, anime, source)
+            val queuedEpisodeIds = queueState.value.mapTo(HashSet()) { it.episode.id }
+            episodes.asSequence()
+                // Filter out those already downloaded.
+                .filter { it.id !in downloadedEpisodeIds }
+                // Add episodes to queue from the start.
+                .sortedByDescending { it.sourceOrder }
+                // Filter out those already enqueued.
+                .filter { it.id !in queuedEpisodeIds }
+                // Create a download for each one.
+                .map { AnimeDownload(source, anime, it, changeDownloader, video) }
+                .toList()
+        }
 
         if (episodesToQueue.isNotEmpty()) {
             addAllToQueue(episodesToQueue)
@@ -319,9 +323,10 @@ class AnimeDownloader(
                         ),
                     )
                 }
-                AnimeDownloadJob.start(context)
+                return true
             }
         }
+        return false
     }
 
     /**
@@ -469,13 +474,12 @@ class AnimeDownloader(
             video.videoUrl = file.uri.path ?: ""
             download.progress = 100
             video.status = Video.State.READY
-            httpServer?.stop()
-            progressJob?.cancel()
         } catch (e: Exception) {
-            httpServer?.stop()
             if (e is CancellationException) throw e
             video.status = Video.State.ERROR
             notifier.onError(e.message, download.episode.name, download.anime.title, download.anime.id)
+        } finally {
+            httpServer?.stop()
             progressJob?.cancel()
         }
     }
@@ -616,18 +620,20 @@ class AnimeDownloader(
                 ffmpegOptions,
                 {
                     if (it.returnCode.isValueSuccess) {
-                        if (localTmpFile != null && isSaf) {
-                            localTmpFile.inputStream().buffered().use { input ->
-                                videoFile.openOutputStream().buffered().use { output ->
-                                    input.copyTo(output)
+                        // FFmpegKit swallows exceptions thrown here, which would leave the download waiting forever
+                        val result = runCatching {
+                            if (localTmpFile != null && isSaf) {
+                                localTmpFile.inputStream().buffered().use { input ->
+                                    videoFile.openOutputStream().buffered().use { output ->
+                                        input.copyTo(output)
+                                    }
                                 }
                             }
-                            localTmpFile.delete()
+                            tmpDir.findFile("$filename.tmp")?.renameTo("$filename.mkv")
+                            it
                         }
-                        tmpDir.findFile("$filename.tmp")?.apply {
-                            renameTo("$filename.mkv")
-                        }
-                        continuation.resume(it)
+                        localTmpFile?.delete()
+                        continuation.resumeWith(result)
                     } else {
                         localTmpFile?.delete()
                         continuation.resumeWithException(Exception("Error in ffmpeg!"))
@@ -837,40 +843,7 @@ class AnimeDownloader(
         download: AnimeDownload,
         tmpDir: UniFile,
     ): Boolean {
-        val downloadedVideo = tmpDir.listFiles().orEmpty().filterNot { it.extension == ".tmp" }
-        return downloadedVideo.size == 1
-    }
-
-    /**
-     * Checks if the download was successful.
-     *
-     * @param download the download to check.
-     * @param animeDir the anime directory of the download.
-     * @param tmpDir the directory where the download is currently stored.
-     * @param dirname the real (non temporary) directory name of the download.
-     */
-    private suspend fun ensureSuccessfulAnimeDownload(
-        download: AnimeDownload,
-        animeDir: UniFile,
-        tmpDir: UniFile,
-        dirname: String,
-    ) {
-        // Ensure that the episode folder has the full video
-        val downloadedVideo = tmpDir.listFiles().orEmpty().filterNot { it.extension == ".tmp" }
-
-        download.status = if (downloadedVideo.size == 1) {
-            // Only rename the directory if it's downloaded
-            val filename = DiskUtil.buildValidFilename("${download.anime.title} - ${download.episode.name}")
-            tmpDir.findFile("${filename}_tmp.mkv")?.delete()
-            tmpDir.renameTo(dirname)
-
-            cache.addEpisode(dirname, animeDir, download.anime)
-
-            DiskUtil.createNoMediaFile(tmpDir, context)
-            AnimeDownload.State.DOWNLOADED
-        } else {
-            throw Exception("Unable to finalize download")
-        }
+        return tmpDir.listFiles().orEmpty().count { it.extension != "tmp" } == 1
     }
 
     /**

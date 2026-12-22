@@ -127,6 +127,25 @@ class AnimeDownloadProvider(
     }
 
     /**
+     * Returns the ids of the episodes whose download directory exists. The anime directory is listed once, since
+     * looking up each name is a content resolver query on a storage access framework directory.
+     *
+     * @param episodes the episodes to query.
+     * @param anime the anime of the episodes.
+     * @param source the source of the episodes.
+     */
+    fun findDownloadedEpisodeIds(episodes: List<Episode>, anime: Anime, source: AnimeSource): Set<Long> {
+        val names = findAnimeDir(anime.title, source)?.listFiles().orEmpty()
+            .mapNotNullTo(sortedSetOf(String.CASE_INSENSITIVE_ORDER)) { it.name }
+        if (names.isEmpty()) return emptySet()
+        return episodes
+            .filter { episode ->
+                getValidEpisodeDirNames(episode.name, episode.scanlator, episode.url).any { it in names }
+            }
+            .mapTo(HashSet()) { it.id }
+    }
+
+    /**
      * Returns the download directory name for a source.
      *
      * @param source the source to query.

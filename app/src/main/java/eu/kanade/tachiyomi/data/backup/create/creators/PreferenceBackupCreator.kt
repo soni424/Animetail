@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.preferenceKey
 import eu.kanade.tachiyomi.source.sourcePreferences
+import kotlinx.coroutines.flow.first
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
@@ -33,6 +34,8 @@ class PreferenceBackupCreator(
     }
 
     suspend fun createSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
+        // An automatic backup can run while extensions are still loading
+        animeSourceManager.isInitialized.first { it }
         val animePreferences = animeSourceManager.getAll()
             .filterIsInstance<ConfigurableAnimeSource>()
             .map {

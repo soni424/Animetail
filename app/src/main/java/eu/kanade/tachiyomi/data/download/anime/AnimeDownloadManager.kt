@@ -66,10 +66,6 @@ class AnimeDownloadManager(
     val queueState
         get() = downloader.queueState
 
-    // For use by DownloadService only
-    fun downloaderStart() = downloader.start()
-    fun downloaderStop(reason: String? = null) = downloader.stop(reason)
-
     val isDownloaderRunning
         get() = AnimeDownloadJob.isRunningFlow(context)
 
@@ -79,17 +75,14 @@ class AnimeDownloadManager(
     fun startDownloads() {
         if (downloader.isRunning) return
 
-        if (AnimeDownloadJob.isRunning(context)) {
-            downloader.start()
-        } else {
-            AnimeDownloadJob.start(context)
-        }
+        AnimeDownloadJob.start(context)
     }
 
     /**
      * Tells the downloader to pause downloads.
      */
     fun pauseDownloads() {
+        downloader.pause()
         downloader.stop()
     }
 
@@ -148,7 +141,7 @@ class AnimeDownloadManager(
      * @param autoStart whether to start the downloader after enqueuing the episodes.
      * @param alt whether to use the alternative downloader
      */
-    fun downloadEpisodes(
+    suspend fun downloadEpisodes(
         anime: Anime,
         episodes: List<Episode>,
         autoStart: Boolean = true,
@@ -156,7 +149,9 @@ class AnimeDownloadManager(
         video: Video? = null,
     ) {
         val filteredEpisodes = getEpisodesToDownload(episodes)
-        downloader.queueEpisodes(anime, filteredEpisodes, autoStart, alt, video)
+        if (downloader.queueEpisodes(anime, filteredEpisodes, autoStart, alt, video)) {
+            startDownloads()
+        }
     }
 
     /**
@@ -170,7 +165,7 @@ class AnimeDownloadManager(
             addAll(0, downloads)
             reorderQueue(this)
         }
-        if (!AnimeDownloadJob.isRunning(context)) startDownloads()
+        startDownloads()
     }
 
     /**

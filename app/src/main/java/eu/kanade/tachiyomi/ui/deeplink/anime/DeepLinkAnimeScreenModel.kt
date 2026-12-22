@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.ui.deeplink.directOpenTimeout
 import eu.kanade.tachiyomi.ui.deeplink.isSameSite
 import eu.kanade.tachiyomi.ui.deeplink.parseLink
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.source.interactor.UpdateAnimeFromRemote
@@ -42,6 +43,7 @@ class DeepLinkAnimeScreenModel(
 
     init {
         screenModelScope.launchIO {
+            sourceManager.isInitialized.first { it }
             val source = sourceManager.getAll()
                 .filterIsInstance<ResolvableAnimeSource>()
                 .firstOrNull { it.getUriType(query) != UriType.Unknown }

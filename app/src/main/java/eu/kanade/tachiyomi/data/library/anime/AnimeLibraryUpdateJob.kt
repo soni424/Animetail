@@ -39,6 +39,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -123,6 +124,11 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                     return Result.retry()
                 }
             }
+
+            // Find a running manual worker. If exists, try again later
+            if (context.workManager.isRunning(WORK_NAME_MANUAL)) {
+                return Result.retry()
+            }
         }
 
         try {
@@ -138,6 +144,10 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         val group = inputData.getInt(KEY_GROUP, AnimeLibraryGroup.BY_DEFAULT)
         val groupExtra = inputData.getString(KEY_GROUP_EXTRA)
         // SY <--
+
+        // When the system starts the app for this job, extensions are still loading and every source looks uninstalled
+        sourceManager.isInitialized.first { it }
+
         addAnimeToQueue(categoryId, group, groupExtra)
 
         return withIOContext {
@@ -391,6 +401,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                                             val episodesToDownload = filterEpisodesForDownload.await(anime, newEpisodes)
 
                                             if (episodesToDownload.isNotEmpty()) {
+                                                downloadEpisodes(anime, episodesToDownload)
                                                 hasDownloads.set(true)
                                             }
 
@@ -441,7 +452,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         }
     }
 
-    private fun downloadEpisodes(anime: Anime, episodes: List<Episode>) {
+    private suspend fun downloadEpisodes(anime: Anime, episodes: List<Episode>) {
         // We don't want to start downloading while the library is updating, because websites
         // may don't like it and they could ban the user.
         downloadManager.downloadEpisodes(anime, episodes, false)
@@ -569,6 +580,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                     NetworkType.CONNECTED
                 }
                 val networkRequestBuilder = NetworkRequest.Builder()
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 if (DEVICE_ONLY_ON_WIFI in restrictions) {
                     networkRequestBuilder.addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 }

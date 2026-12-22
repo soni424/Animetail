@@ -120,7 +120,7 @@ private class WsrvNlDataSaver(preferences: SourcePreferences) : DataSaver {
 
     private fun getUrl(imageUrl: String): String {
         // Network Request sent to wsrv
-        return "https://wsrv.nl/?url=$imageUrl" +
+        return "https://wsrv.nl/?url=${URLEncoder.encode(imageUrl, "utf-8")}" +
             if (imageUrl.contains(".webp", true) ||
                 imageUrl.contains(
                     ".gif",
@@ -174,7 +174,8 @@ private class ReSmushItDataSaver(preferences: SourcePreferences) : DataSaver {
 
     private fun getUrl(imageUrl: String): String {
         // Network Request sent to resmush
-        return client.newCall(GET("http://api.resmush.it/ws.php?img=$imageUrl&qlty=$quality")).execute()
+        val escapedUrl = URLEncoder.encode(imageUrl, "utf-8")
+        return client.newCall(GET("http://api.resmush.it/ws.php?img=$escapedUrl&qlty=$quality")).execute()
             .body.string().substringAfter("\"dest\":\"").substringBefore("\",")
     }
 }

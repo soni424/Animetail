@@ -1276,7 +1276,7 @@ class AnimeViewModel(
      * Downloads the given list of episodes with the manager.
      * @param episodes the list of episodes to download.
      */
-    private fun downloadEpisodes(
+    private suspend fun downloadEpisodes(
         episodes: List<Episode>,
         alt: Boolean = false,
         video: Video? = null,

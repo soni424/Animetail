@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.launchUI
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
@@ -522,13 +523,15 @@ private fun VideoList(
                 )
 
                 val downloadEpisode: (Boolean) -> Unit = {
-                    downloadManager.downloadEpisodes(
-                        anime,
-                        listOf(episode),
-                        true,
-                        it,
-                        currentVideo,
-                    )
+                    scope.launchNonCancellable {
+                        downloadManager.downloadEpisodes(
+                            anime,
+                            listOf(episode),
+                            true,
+                            it,
+                            currentVideo,
+                        )
+                    }
                 }
 
                 QualityOptions(
