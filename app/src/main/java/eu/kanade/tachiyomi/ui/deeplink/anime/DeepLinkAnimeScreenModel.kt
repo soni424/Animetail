@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.deeplink.anime
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
@@ -13,6 +15,7 @@ import eu.kanade.tachiyomi.animesource.online.ResolvableAnimeSource
 import eu.kanade.tachiyomi.animesource.online.UriType
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.ui.deeplink.directOpenTimeout
+import eu.kanade.tachiyomi.ui.deeplink.getLinkHandlerPackages
 import eu.kanade.tachiyomi.ui.deeplink.isSameSite
 import eu.kanade.tachiyomi.ui.deeplink.parseLink
 import kotlinx.coroutines.CancellationException
@@ -32,6 +35,7 @@ import uy.kohesive.injekt.api.get
 
 class DeepLinkAnimeScreenModel(
     query: String = "",
+    private val context: Context = Injekt.get<Application>(),
     private val sourceManager: AnimeSourceManager = Injekt.get(),
     private val extensionManager: AnimeExtensionManager = Injekt.get(),
     private val sourcePreferences: SourcePreferences = Injekt.get(),
@@ -103,10 +107,13 @@ class DeepLinkAnimeScreenModel(
     // Global search defaults to pinned sources, which may not include the extension the link belongs to.
     private suspend fun getExtensionPackageForLink(query: String): String? {
         val (host) = parseLink(query) ?: return null
-        return sourceManager.getAll()
-            .filterIsInstance<AnimeHttpSource>()
-            .firstOrNull { isSameSite(it.baseUrl, host) }
-            ?.let { extensionManager.getExtensionPackage(it.id) }
+        val handlers = context.getLinkHandlerPackages(query)
+        val extensions = extensionManager.getLoadedExtensions()
+        val extension = extensions.find { it.pkgName in handlers }
+            ?: extensions.find {
+                it.sources.any { source -> source is AnimeHttpSource && isSameSite(source.baseUrl, host) }
+            }
+        return extension?.pkgName
     }
 
     private suspend fun getEpisodeFromSEpisode(sEpisode: SEpisode, anime: Anime, source: AnimeSource): Episode? {

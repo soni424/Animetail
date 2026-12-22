@@ -20,7 +20,8 @@ class DeepLinkUrlTest {
     @Test
     fun matchesSourceSiteIgnoringWww() {
         assertTrue(isSameSite("https://www.example.com", "example.com"))
-        assertFalse(isSameSite("https://example.org", "example.com"))
+        assertTrue(isSameSite("https://example.org", "example.com"))
+        assertFalse(isSameSite("https://other.com", "example.com"))
         assertFalse(isSameSite("not a url", "example.com"))
     }
 }

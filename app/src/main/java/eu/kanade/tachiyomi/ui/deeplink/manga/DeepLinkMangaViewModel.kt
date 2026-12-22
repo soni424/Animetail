@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.deeplink.manga
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.ResolvableSource
 import eu.kanade.tachiyomi.source.online.UriType
 import eu.kanade.tachiyomi.ui.deeplink.directOpenTimeout
+import eu.kanade.tachiyomi.ui.deeplink.getLinkHandlerPackages
 import eu.kanade.tachiyomi.ui.deeplink.isSameSite
 import eu.kanade.tachiyomi.ui.deeplink.parseLink
 import kotlinx.coroutines.CancellationException
@@ -40,6 +42,7 @@ import tachiyomi.domain.source.manga.service.MangaSourceManager
 @AssistedInject
 class DeepLinkMangaViewModel(
     @Assisted query: String,
+    private val context: Context,
     private val sourceManager: MangaSourceManager,
     private val extensionManager: MangaExtensionManager,
     private val sourcePreferences: SourcePreferences,
@@ -120,10 +123,13 @@ class DeepLinkMangaViewModel(
     // Global search defaults to pinned sources, which may not include the extension the link belongs to.
     private suspend fun getExtensionPackageForLink(query: String): String? {
         val (host) = parseLink(query) ?: return null
-        return sourceManager.getCatalogueSources()
-            .filterIsInstance<HttpSource>()
-            .firstOrNull { isSameSite(it.baseUrl, host) }
-            ?.let { extensionManager.getExtensionPackage(it.id) }
+        val handlers = context.getLinkHandlerPackages(query)
+        val extensions = extensionManager.getLoadedExtensions()
+        val extension = extensions.find { it.pkgName in handlers }
+            ?: extensions.find {
+                it.sources.any { source -> source is HttpSource && isSameSite(source.baseUrl, host) }
+            }
+        return extension?.pkgName
     }
 
     private suspend fun getChapterFromSChapter(sChapter: SChapter, manga: Manga, source: MangaSource): Chapter? {

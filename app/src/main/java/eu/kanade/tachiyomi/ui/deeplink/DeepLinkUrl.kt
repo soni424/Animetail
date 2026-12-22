@@ -1,5 +1,9 @@
 package eu.kanade.tachiyomi.ui.deeplink
 
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.net.toUri
 import java.net.URI
 import kotlin.time.Duration.Companion.seconds
 
@@ -17,5 +21,15 @@ internal fun parseLink(text: String): Pair<String, String>? {
     return host to path
 }
 
+/** Whether [host] is the site of [baseUrl], ignoring the ending, since these sites often move to another one. */
 internal fun isSameSite(baseUrl: String, host: String): Boolean =
-    runCatching { URI(baseUrl).host?.lowercase()?.removePrefix("www.") == host }.getOrDefault(false)
+    runCatching { URI(baseUrl).host?.lowercase()?.removePrefix("www.")?.substringBeforeLast('.') }.getOrNull() ==
+        host.substringBeforeLast('.')
+
+/** Packages that declare they open the link in [text]. Most extensions do, for every address of their site. */
+internal fun Context.getLinkHandlerPackages(text: String): Set<String> {
+    val url = linkRegex.find(text)?.value ?: return emptySet()
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    return packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        .mapTo(HashSet()) { it.activityInfo.packageName }
+}

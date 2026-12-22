@@ -169,7 +169,8 @@
                 android:resource="@xml/searchable" />
         </activity>
 
-        <!-- Lists Animetail in link pickers (e.g. URLCheck) for any site; the host check happens in the app. -->
+        <!-- Lists Animetail in link pickers (e.g. URLCheck) for these sites. Android only allows a fixed list, so a
+             new extension's site has to be added here. -->
         <activity
             android:name=".ui.deeplink.DeepLinkUrlActivity"
             android:exported="true"
@@ -180,7 +181,56 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
-                <data android:host="*" />
+                <data android:host="anikaitv.to" />
+                <data android:host="www.anikaitv.to" />
+                <data android:host="anilist.co" />
+                <data android:host="www.anilist.co" />
+                <data android:host="animekaitv.to" />
+                <data android:host="www.animekaitv.to" />
+                <data android:host="animepahe.com" />
+                <data android:host="www.animepahe.com" />
+                <data android:host="animepahe.org" />
+                <data android:host="www.animepahe.org" />
+                <data android:host="animepahe.pw" />
+                <data android:host="www.animepahe.pw" />
+                <data android:host="animepahe.ru" />
+                <data android:host="www.animepahe.ru" />
+                <data android:host="animepahe.si" />
+                <data android:host="www.animepahe.si" />
+                <data android:host="asmhentai.com" />
+                <data android:host="www.asmhentai.com" />
+                <data android:host="batcave.biz" />
+                <data android:host="www.batcave.biz" />
+                <data android:host="comix.li" />
+                <data android:host="www.comix.li" />
+                <data android:host="comix.name" />
+                <data android:host="www.comix.name" />
+                <data android:host="comix.st" />
+                <data android:host="www.comix.st" />
+                <data android:host="comix.to" />
+                <data android:host="www.comix.to" />
+                <data android:host="comix.ws" />
+                <data android:host="www.comix.ws" />
+                <data android:host="e-hentai.org" />
+                <data android:host="www.e-hentai.org" />
+                <data android:host="exhentai.org" />
+                <data android:host="www.exhentai.org" />
+                <data android:host="hentaimama.io" />
+                <data android:host="www.hentaimama.io" />
+                <data android:host="hentainexus.com" />
+                <data android:host="www.hentainexus.com" />
+                <data android:host="hitomi.la" />
+                <data android:host="www.hitomi.la" />
+                <data android:host="mangadex.org" />
+                <data android:host="www.mangadex.org" />
+                <data android:host="mangadot.net" />
+                <data android:host="www.mangadot.net" />
+                <data android:host="mangadot.to" />
+                <data android:host="www.mangadot.to" />
+                <data android:host="manhwa18.cc" />
+                <data android:host="www.manhwa18.cc" />
+                <data android:host="nhentai.net" />
+                <data android:host="www.nhentai.net" />
             </intent-filter>
         </activity>
 
