@@ -238,8 +238,10 @@ class MainActivity : BaseActivity() {
         }
 
         // AM (DISCORD) -->
-        // Initialize Discord RPC Manager early so native library is loaded
-        DiscordRpcManager.init(applicationContext)
+        // It polls the native SDK every second until the service stops it, which never happens when Discord is disabled
+        if (connectionsPreferences.enableDiscordRPC().get()) {
+            DiscordRpcManager.init(applicationContext)
+        }
         // <-- AM (DISCORD)
 
         setComposeContent {

@@ -283,9 +283,7 @@ class AnimeLibraryViewModel(
         val filterFnTracking: (AnimeLibraryItem) -> Boolean = tracking@{ item ->
             if (isNotLoggedInAnyTrack || trackFiltersIsIgnored) return@tracking true
 
-            val animeTracks = trackMap
-                .mapValues { entry -> entry.value.map { it.trackerId } }[item.libraryAnime.id]
-                .orEmpty()
+            val animeTracks = trackMap[item.libraryAnime.id].orEmpty().map { it.trackerId }
 
             val isExcluded = excludedTracks.isNotEmpty() && animeTracks.fastAny { it in excludedTracks }
             val isIncluded = includedTracks.isEmpty() || animeTracks.fastAny { it in includedTracks }
@@ -467,17 +465,18 @@ class AnimeLibraryViewModel(
             animelibAnimeList
                 .map { animelibAnime ->
                     val source = sourceManager.getOrStub(animelibAnime.anime.source)
+                    val downloadCount = downloadManager.getDownloadCount(animelibAnime.anime)
                     // Display mode based on user preference: take it from global library setting or category
                     AnimeLibraryItem(
                         libraryAnime = animelibAnime,
-                        downloadCount = downloadManager.getDownloadCount(animelibAnime.anime),
+                        downloadCount = downloadCount,
                         unseenCount = animelibAnime.unseenCount,
                         isLocal = animelibAnime.anime.isLocal(),
                         sourceName = source.name.lowercase(),
                         sourceLanguage = source.lang,
                         badges = AnimeLibraryItem.Badges(
                             downloadCount = if (prefs.downloadBadge) {
-                                downloadManager.getDownloadCount(animelibAnime.anime)
+                                downloadCount
                             } else {
                                 0
                             },
@@ -967,7 +966,7 @@ class AnimeLibraryViewModel(
                     genre != defaultTag &&
                         groups.size > 3
                 }
-                val groupedEntries = bigGroups.flatMap { it.second }
+                val groupedEntries = bigGroups.flatMapTo(HashSet()) { it.second }
                 val defaultGroupEntries = defaultGroups.flatMap { it.second }.distinct().filterNot {
                     it in
                         groupedEntries

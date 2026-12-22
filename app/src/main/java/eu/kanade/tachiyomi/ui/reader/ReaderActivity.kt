@@ -572,7 +572,9 @@ class ReaderActivity : BaseActivity() {
         val isPagerType = ReadingMode.isPagerType(viewModel.getMangaReadingMode())
         val cropEnabled = if (isPagerType) cropBorderPaged else cropBorderWebtoon
         // SY -->
-        val readerBottomButtons by readerPreferences.readerBottomButtons.changes().map { it.toImmutableSet() }
+        val readerBottomButtons by remember {
+            readerPreferences.readerBottomButtons.changes().map { it.toImmutableSet() }
+        }
             .collectAsState(persistentSetOf())
         val dualPageSplitPaged by readerPreferences.dualPageSplitPaged.collectAsState()
         // SY <--

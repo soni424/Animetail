@@ -272,9 +272,7 @@ class MangaLibraryViewModel(
         val filterFnTracking: (MangaLibraryItem) -> Boolean = tracking@{ item ->
             if (isNotLoggedInAnyTrack || trackFiltersIsIgnored) return@tracking true
 
-            val mangaTracks = trackMap
-                .mapValues { entry -> entry.value.map { it.trackerId } }[item.libraryManga.id]
-                .orEmpty()
+            val mangaTracks = trackMap[item.libraryManga.id].orEmpty().map { it.trackerId }
 
             val isExcluded = excludedTracks.isNotEmpty() && mangaTracks.fastAny { it in excludedTracks }
             val isIncluded = includedTracks.isEmpty() || mangaTracks.fastAny { it in includedTracks }
@@ -438,17 +436,19 @@ class MangaLibraryViewModel(
         ) { libraryMangaList, prefs, _ ->
             libraryMangaList
                 .map { libraryManga ->
+                    val source = sourceManager.getOrStub(libraryManga.manga.source)
+                    val downloadCount = downloadManager.getDownloadCount(libraryManga.manga)
                     // Display mode based on user preference: take it from global library setting or category
                     MangaLibraryItem(
                         libraryManga = libraryManga,
-                        downloadCount = downloadManager.getDownloadCount(libraryManga.manga),
+                        downloadCount = downloadCount,
                         unreadCount = libraryManga.unreadCount,
                         isLocal = libraryManga.manga.isLocal(),
-                        sourceName = sourceManager.getOrStub(libraryManga.manga.source).name.lowercase(),
-                        sourceLanguage = sourceManager.getOrStub(libraryManga.manga.source).lang,
+                        sourceName = source.name.lowercase(),
+                        sourceLanguage = source.lang,
                         badges = MangaLibraryItem.Badges(
                             downloadCount = if (prefs.downloadBadge) {
-                                downloadManager.getDownloadCount(libraryManga.manga)
+                                downloadCount
                             } else {
                                 0
                             },
@@ -463,7 +463,7 @@ class MangaLibraryViewModel(
                                 false
                             },
                             sourceLanguage = if (prefs.languageBadge) {
-                                sourceManager.getOrStub(libraryManga.manga.source).lang
+                                source.lang
                             } else {
                                 ""
                             },
