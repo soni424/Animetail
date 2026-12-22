@@ -47,7 +47,8 @@ class DeepLinkAnimeScreen(
                 }
 
                 is DeepLinkAnimeScreenModel.State.NoResults -> {
-                    navigator.replace(GlobalAnimeSearchScreen(query))
+                    val extensionPackage = (state as DeepLinkAnimeScreenModel.State.NoResults).extensionPackage
+                    navigator.replace(GlobalAnimeSearchScreen(query, extensionPackage))
                 }
 
                 is DeepLinkAnimeScreenModel.State.Result -> {

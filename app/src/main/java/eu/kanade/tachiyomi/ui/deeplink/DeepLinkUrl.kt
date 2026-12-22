@@ -1,6 +1,10 @@
 package eu.kanade.tachiyomi.ui.deeplink
 
 import java.net.URI
+import kotlin.time.Duration.Companion.seconds
+
+/** Opening a link directly is a guess; past this, searching the extension is quicker for the user. */
+internal val directOpenTimeout = 3.seconds
 
 private val linkRegex = Regex("""https?://\S+""")
 

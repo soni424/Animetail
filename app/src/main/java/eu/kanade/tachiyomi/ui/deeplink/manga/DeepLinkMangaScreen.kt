@@ -46,7 +46,8 @@ class DeepLinkMangaScreen(
                 }
 
                 is DeepLinkMangaViewModel.State.NoResults -> {
-                    navigator.replace(GlobalMangaSearchScreen(query))
+                    val extensionPackage = (state as DeepLinkMangaViewModel.State.NoResults).extensionPackage
+                    navigator.replace(GlobalMangaSearchScreen(query, extensionPackage))
                 }
 
                 is DeepLinkMangaViewModel.State.Result -> {
